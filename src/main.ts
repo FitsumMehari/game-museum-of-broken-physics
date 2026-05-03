@@ -21,7 +21,7 @@ if (!webgl2()) {
   const mini = document.createElement("div");
   mini.className = "hud-mini";
   mini.innerHTML =
-    "<kbd>WASD</kbd> move · <kbd>mouse</kbd> look · <kbd>E</kbd> enter open exhibit · <kbd>Esc</kbd> leave room";
+    "<kbd>WASD</kbd> move · <kbd>mouse</kbd> look · <kbd>E</kbd> at the <strong>center gold door</strong> · <kbd>Esc</kbd> leave exhibit";
 
   const banner = document.createElement("div");
   banner.className = "win-banner";

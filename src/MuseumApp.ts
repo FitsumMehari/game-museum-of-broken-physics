@@ -8,6 +8,8 @@ const ROOM_HALF = 7;
 const CEILING_Y = 5.2;
 const PLAYER_R = 0.35;
 const DOOR_GAP = 5;
+/** Max distance (squared) to register “at doorway” — meters² */
+const DOOR_USE_RAD_SQ = 8 * 8;
 
 export type MuseumOpts = {
   onReadyForPointerLock?: () => void;
@@ -32,7 +34,7 @@ export class MuseumApp {
   private yaw = 0;
   private pitch = 0;
 
-  private readonly doorHints: { pos: THREE.Vector3; roomId: number; open: boolean }[] = [];
+  private readonly doorHints: { pos: THREE.Vector3; exhibit: "salon1" | "locked" }[] = [];
   private readonly keys = new Set<string>();
 
   /* Room 1 — inverse “gravity” on crate */
@@ -75,7 +77,13 @@ export class MuseumApp {
 
     this.resize(window.innerWidth, window.innerHeight);
 
-    window.addEventListener("keydown", (e) => this.keys.add(e.code));
+    window.addEventListener("keydown", (e) => {
+      this.keys.add(e.code);
+      if (e.code === "KeyE" && !e.repeat && this.phase === "hub") {
+        e.preventDefault();
+        this.tryInteractNearestDoor();
+      }
+    });
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
 
     this.renderer.domElement.addEventListener("click", () => {
@@ -94,7 +102,9 @@ export class MuseumApp {
       if (document.pointerLockElement === this.renderer.domElement && this.phase === "idle") {
         this.phase = "hub";
         this.opts.onReadyForPointerLock?.();
-        this.setHint("<kbd>WASD</kbd> · <kbd>mouse</kbd> · stand before <strong>Salon I</strong> and <kbd>E</kbd>");
+        this.setHint(
+          "<kbd>WASD</kbd> · walk to the <strong>center gold door</strong> (Salon I) · <kbd>E</kbd> to enter",
+        );
       }
     });
   }
@@ -105,6 +115,30 @@ export class MuseumApp {
 
   private setHint(html: string): void {
     this.opts.setHud?.(html);
+  }
+
+  /** Nearest doorway within range; center aisle works without hugging a wall */
+  private tryInteractNearestDoor(): void {
+    let best: (typeof this.doorHints)[0] | null = null;
+    let bestSq = DOOR_USE_RAD_SQ;
+    for (const d of this.doorHints) {
+      const dx = this.playerPos.x - d.pos.x;
+      const dz = this.playerPos.z - d.pos.z;
+      const s = dx * dx + dz * dz;
+      if (s < bestSq) {
+        bestSq = s;
+        best = d;
+      }
+    }
+    if (!best) {
+      this.setHint('<span style="opacity:0.85">Step closer to a doorway (gold frame = Salon I).</span>');
+      return;
+    }
+    if (best.exhibit === "salon1") {
+      this.enterRoomUpward();
+    } else {
+      this.setHint('<span style="opacity:0.85">That wing is sealed — future update.</span>');
+    }
   }
 
   private buildHub(): void {
@@ -120,23 +154,25 @@ export class MuseumApp {
     north.position.set(0, 5, -22);
     this.hubRoot.add(north);
 
+    /* Center door (main aisle) = Salon I — most players walk straight from spawn */
     const titles = [
-      "Salon I — Wrong Way Down",
       "Salon II — (locked)",
       "Salon III — (locked)",
+      "Salon I — Wrong Way Down",
       "Salon IV — (locked)",
       "Salon V — (locked)",
     ];
-    const open = [true, false, false, false, false];
+    const exhibit: ("salon1" | "locked")[] = ["locked", "locked", "salon1", "locked", "locked"];
 
     for (let i = 0; i < 5; i++) {
       const x = (i - 2) * DOOR_GAP;
+      const isOpen = exhibit[i] === "salon1";
       const frame = new THREE.Mesh(
         new THREE.BoxGeometry(3.2, 5.2, 0.35),
         new THREE.MeshStandardMaterial({
-          color: open[i] ? 0x4a3c18 : 0x22202a,
-          emissive: open[i] ? 0xc9a24d : 0x110811,
-          emissiveIntensity: open[i] ? 0.25 : 0.06,
+          color: isOpen ? 0x4a3c18 : 0x22202a,
+          emissive: isOpen ? 0xc9a24d : 0x110811,
+          emissiveIntensity: isOpen ? 0.25 : 0.06,
           metalness: 0.2,
           roughness: 0.75,
         }),
@@ -144,8 +180,8 @@ export class MuseumApp {
       frame.position.set(x, 2.6, -21.2);
       this.hubRoot.add(frame);
 
-      const p = new THREE.Vector3(x, 1.55, -20.2);
-      this.doorHints.push({ pos: p, roomId: i + 1, open: open[i]! });
+      const p = new THREE.Vector3(x, 1.55, -19.1);
+      this.doorHints.push({ pos: p, exhibit: exhibit[i]! });
 
       const plaque = this.makeTextPlane(titles[i]!, 0.55);
       plaque.position.set(x, 4.3, -20.65);
@@ -292,21 +328,6 @@ export class MuseumApp {
     this.playerPos.z += this.playerVel.z * dt;
     this.playerPos.x = THREE.MathUtils.clamp(this.playerPos.x, -24, 24);
     this.playerPos.z = THREE.MathUtils.clamp(this.playerPos.z, -22, 22);
-
-    if (this.keys.has("KeyE")) {
-      for (const d of this.doorHints) {
-        const dx = this.playerPos.x - d.pos.x;
-        const dz = this.playerPos.z - d.pos.z;
-        if (dx * dx + dz * dz < 3.6) {
-          if (!d.open) {
-            this.setHint('<span style="opacity:0.85">That wing is sealed — future update.</span>');
-          } else if (d.roomId === 1) {
-            this.enterRoomUpward();
-          }
-          break;
-        }
-      }
-    }
   }
 
   private enterRoomUpward(): void {
@@ -333,7 +354,7 @@ export class MuseumApp {
     this.yaw = 0;
     this.pitch = 0;
     this.wonRoom1 = false;
-    this.setHint("<kbd>WASD</kbd> · next exhibit: <strong>Salon I</strong> + <kbd>E</kbd>");
+    this.setHint("<kbd>WASD</kbd> · <strong>center gold door</strong> + <kbd>E</kbd> to re-enter Salon I");
   }
 
   private tickRoomUpward(dt: number): void {
