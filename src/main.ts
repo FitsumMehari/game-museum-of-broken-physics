@@ -62,6 +62,15 @@ if (!webgl2()) {
     game.requestBegin();
   });
 
+  const blockWhenPlaying = (e: KeyboardEvent) => {
+    if (document.pointerLockElement === game.renderer.domElement) {
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) {
+        e.preventDefault();
+      }
+    }
+  };
+  window.addEventListener("keydown", blockWhenPlaying);
+
   let last = performance.now();
   function frame(now: number): void {
     requestAnimationFrame(frame);

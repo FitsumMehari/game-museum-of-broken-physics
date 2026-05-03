@@ -42,6 +42,8 @@ export class MuseumApp {
   private goalMesh!: THREE.Mesh;
 
   private tmpV = new THREE.Vector3();
+  private lookT = new THREE.Vector3();
+  private wonRoom1 = false;
 
   constructor(
     private readonly mount: HTMLElement,
@@ -233,6 +235,7 @@ export class MuseumApp {
     this.resetCrate();
     this.roomRoot.add(this.crateMesh);
 
+    this.roomRoot.add(new THREE.AmbientLight(0x6a7898, 0.45));
     const pl = new THREE.PointLight(0xaaccff, 0.9, 40, 1.8);
     pl.position.set(0, CEILING_Y * 0.6, 0);
     this.roomRoot.add(pl);
@@ -253,10 +256,14 @@ export class MuseumApp {
   }
 
   tick(dt: number): void {
-    if (this.phase === "idle") return;
+    if (this.phase === "idle") {
+      this.syncCamera();
+      return;
+    }
 
     if (this.keys.has("Escape") && this.phase === "room_upward") {
       this.exitRoom();
+      this.syncCamera();
       return;
     }
 
@@ -304,10 +311,12 @@ export class MuseumApp {
 
   private enterRoomUpward(): void {
     this.phase = "room_upward";
+    this.wonRoom1 = false;
     this.hubRoot.visible = false;
     this.roomRoot.visible = true;
     this.playerPos.set(0, 1.55, ROOM_HALF - 1.2);
-    this.yaw = Math.PI;
+    /* Look toward room center and crate (roughly -Z from this spawn). */
+    this.yaw = 0;
     this.pitch = 0;
     this.resetCrate();
     this.setHint(
@@ -316,16 +325,20 @@ export class MuseumApp {
   }
 
   private exitRoom(): void {
+    this.wonRoom1 = false;
     this.phase = "hub";
     this.roomRoot.visible = false;
     this.hubRoot.visible = true;
     this.playerPos.set(0, 1.55, 14);
     this.yaw = 0;
     this.pitch = 0;
+    this.wonRoom1 = false;
     this.setHint("<kbd>WASD</kbd> · next exhibit: <strong>Salon I</strong> + <kbd>E</kbd>");
   }
 
   private tickRoomUpward(dt: number): void {
+    if (this.wonRoom1) return;
+
     const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     let wish = new THREE.Vector3();
@@ -391,16 +404,16 @@ export class MuseumApp {
 
     this.crateMesh.position.copy(this.cratePos);
 
-    /* Win when crate rests in ceiling goal volume */
+    /* Win: crate overlaps green ceiling vault */
     const g = this.goalMesh.position;
-    if (
-      this.cratePos.y > CEILING_Y - 1.2 &&
-      Math.abs(this.cratePos.x - g.x) < 1.55 &&
-      Math.abs(this.cratePos.z - g.z) < 1.55 &&
-      Math.abs(this.crateVel.y) < 2.5
-    ) {
-      this.opts.showWinBanner?.("Salon I — law temporarily restored. Press Esc to lobby.");
-      this.exitRoom();
+    const inXZ =
+      Math.abs(this.cratePos.x - g.x) < 1.65 && Math.abs(this.cratePos.z - g.z) < 1.65;
+    const crateTop = this.cratePos.y + CRATE_HALF;
+    const inYBand = crateTop > CEILING_Y - 0.5 && this.cratePos.y > 2.2;
+    if (inXZ && inYBand) {
+      this.wonRoom1 = true;
+      this.opts.showWinBanner?.("Salon I — law temporarily restored. Returning to lobby…");
+      window.setTimeout(() => this.exitRoom(), 750);
     }
   }
 
@@ -411,7 +424,8 @@ export class MuseumApp {
     const dir = this.tmpV;
     dir.set(-Math.sin(this.yaw) * cosP, sinP, -Math.cos(this.yaw) * cosP).normalize();
     this.camera.position.copy(eye);
-    this.camera.lookAt(eye.clone().addScaledVector(dir, 10));
+    this.lookT.copy(eye).addScaledVector(dir, 10);
+    this.camera.lookAt(this.lookT);
   }
 
   render(): void {
