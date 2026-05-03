@@ -1,0 +1,129 @@
+:root {
+  font-family: "Georgia", "Times New Roman", serif;
+  color: #f0e8d8;
+  background: #0a0810;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  height: 100%;
+}
+
+#app canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  background: radial-gradient(ellipse at center, rgba(20, 16, 32, 0.75), rgba(6, 4, 12, 0.92));
+  backdrop-filter: blur(6px);
+  z-index: 10;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.panel {
+  max-width: 32rem;
+  padding: 2rem 2.25rem;
+  border-radius: 12px;
+  background: rgba(24, 18, 38, 0.95);
+  border: 1px solid rgba(201, 162, 77, 0.25);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+
+.panel h1 {
+  margin: 0 0 0.5rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: #e8dcc8;
+}
+
+.tagline {
+  margin: 0 0 1rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #c9a24d;
+}
+
+.panel p {
+  margin: 0 0 1rem;
+  line-height: 1.55;
+  color: rgba(230, 220, 200, 0.88);
+  font-size: 0.95rem;
+}
+
+.btn-start {
+  margin-top: 0.5rem;
+  padding: 0.65rem 1.4rem;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 162, 77, 0.45);
+  background: linear-gradient(180deg, rgba(201, 162, 77, 0.2), rgba(201, 162, 77, 0.08));
+  color: #f5edd8;
+  font-size: 1rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.btn-start:hover {
+  border-color: rgba(126, 224, 255, 0.5);
+  color: #fff;
+}
+
+.hud-mini {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  max-width: 22rem;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: rgba(230, 220, 200, 0.72);
+  text-shadow: 0 1px 8px #000;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.hud-mini kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 0.72rem;
+}
+
+.win-banner {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1rem 1.5rem;
+  border-radius: 10px;
+  background: rgba(30, 68, 52, 0.92);
+  border: 1px solid rgba(126, 255, 200, 0.35);
+  color: #c8ffe8;
+  font-size: 0.95rem;
+  pointer-events: none;
+  z-index: 6;
+  display: none;
+}
+
+.win-banner.visible {
+  display: block;
+}
