@@ -59,6 +59,7 @@ if (!webgl2()) {
   });
 
   document.getElementById("btn-enter")!.addEventListener("click", () => {
+    overlay.classList.add("hidden");
     game.requestBegin();
   });
 

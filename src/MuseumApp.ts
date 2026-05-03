@@ -8,8 +8,12 @@ const ROOM_HALF = 7;
 const CEILING_Y = 5.2;
 const PLAYER_R = 0.35;
 const DOOR_GAP = 5;
-/** Max distance (squared) to register “at doorway” — meters² */
-const DOOR_USE_RAD_SQ = 8 * 8;
+/** Salon I: generous radius so center aisle always wins over “nearest locked door” */
+const SALON1_ENTER_R_SQ = 13 * 13;
+/** Feedback only — nearest sealed wing */
+const LOCKED_DOOR_R_SQ = 6 * 6;
+/** Ignore Esc right after loading exhibit (maps next to E on some keyboards) */
+const ROOM_ESC_GRACE_MS = 550;
 
 export type MuseumOpts = {
   onReadyForPointerLock?: () => void;
@@ -46,6 +50,7 @@ export class MuseumApp {
   private tmpV = new THREE.Vector3();
   private lookT = new THREE.Vector3();
   private wonRoom1 = false;
+  private roomEscReadyAt = 0;
 
   constructor(
     private readonly mount: HTMLElement,
@@ -79,9 +84,11 @@ export class MuseumApp {
 
     window.addEventListener("keydown", (e) => {
       this.keys.add(e.code);
-      if (e.code === "KeyE" && !e.repeat && this.phase === "hub") {
+      /* Hub or idle: E enters Salon I — don’t require pointer lock first (lock can lag / fail on some browsers) */
+      if (e.code === "KeyE" && !e.repeat && (this.phase === "hub" || this.phase === "idle")) {
         e.preventDefault();
-        this.tryInteractNearestDoor();
+        if (this.phase === "idle") this.enterHubFromMenu();
+        this.tryEnterSalonOrHint();
       }
     });
     window.addEventListener("keyup", (e) => this.keys.delete(e.code));
@@ -99,17 +106,24 @@ export class MuseumApp {
     });
 
     document.addEventListener("pointerlockchange", () => {
-      if (document.pointerLockElement === this.renderer.domElement && this.phase === "idle") {
-        this.phase = "hub";
+      if (document.pointerLockElement === this.renderer.domElement && this.phase !== "room_upward") {
         this.opts.onReadyForPointerLock?.();
-        this.setHint(
-          "<kbd>WASD</kbd> · walk to the <strong>center gold door</strong> (Salon I) · <kbd>E</kbd> to enter",
-        );
       }
     });
   }
 
+  /** Call from title button so you can move & press E even if pointer lock is slow */
+  enterHubFromMenu(): void {
+    if (this.phase === "idle") {
+      this.phase = "hub";
+      this.setHint(
+        "<kbd>WASD</kbd> toward the <strong>middle gold door</strong>, then <kbd>E</kbd> (works from far away)",
+      );
+    }
+  }
+
   requestBegin(): void {
+    this.enterHubFromMenu();
     void this.renderer.domElement.requestPointerLock();
   }
 
@@ -117,11 +131,24 @@ export class MuseumApp {
     this.opts.setHud?.(html);
   }
 
-  /** Nearest doorway within range; center aisle works without hugging a wall */
-  private tryInteractNearestDoor(): void {
-    let best: (typeof this.doorHints)[0] | null = null;
-    let bestSq = DOOR_USE_RAD_SQ;
+  /** Salon I always checked first with a wide radius so side doors don’t steal E */
+  private tryEnterSalonOrHint(): void {
+    if (this.phase !== "hub") return;
+
     for (const d of this.doorHints) {
+      if (d.exhibit !== "salon1") continue;
+      const dx = this.playerPos.x - d.pos.x;
+      const dz = this.playerPos.z - d.pos.z;
+      if (dx * dx + dz * dz <= SALON1_ENTER_R_SQ) {
+        this.enterRoomUpward();
+        return;
+      }
+    }
+
+    let best: (typeof this.doorHints)[0] | null = null;
+    let bestSq = LOCKED_DOOR_R_SQ;
+    for (const d of this.doorHints) {
+      if (d.exhibit === "salon1") continue;
       const dx = this.playerPos.x - d.pos.x;
       const dz = this.playerPos.z - d.pos.z;
       const s = dx * dx + dz * dz;
@@ -130,15 +157,13 @@ export class MuseumApp {
         best = d;
       }
     }
-    if (!best) {
-      this.setHint('<span style="opacity:0.85">Step closer to a doorway (gold frame = Salon I).</span>');
+    if (best) {
+      this.setHint('<span style="opacity:0.85">That wing is sealed. Use the <strong>middle gold door</strong> + <kbd>E</kbd>.</span>');
       return;
     }
-    if (best.exhibit === "salon1") {
-      this.enterRoomUpward();
-    } else {
-      this.setHint('<span style="opacity:0.85">That wing is sealed — future update.</span>');
-    }
+    this.setHint(
+      '<span style="opacity:0.85">Walk toward the <strong>far wall</strong> (middle gold frame) — press <kbd>E</kbd> again when closer.</span>',
+    );
   }
 
   private buildHub(): void {
@@ -297,7 +322,11 @@ export class MuseumApp {
       return;
     }
 
-    if (this.keys.has("Escape") && this.phase === "room_upward") {
+    if (
+      this.keys.has("Escape") &&
+      this.phase === "room_upward" &&
+      performance.now() >= this.roomEscReadyAt
+    ) {
       this.exitRoom();
       this.syncCamera();
       return;
@@ -333,6 +362,7 @@ export class MuseumApp {
   private enterRoomUpward(): void {
     this.phase = "room_upward";
     this.wonRoom1 = false;
+    this.roomEscReadyAt = performance.now() + ROOM_ESC_GRACE_MS;
     this.hubRoot.visible = false;
     this.roomRoot.visible = true;
     this.playerPos.set(0, 1.55, ROOM_HALF - 1.2);
@@ -431,7 +461,7 @@ export class MuseumApp {
       Math.abs(this.cratePos.x - g.x) < 1.65 && Math.abs(this.cratePos.z - g.z) < 1.65;
     const crateTop = this.cratePos.y + CRATE_HALF;
     const inYBand = crateTop > CEILING_Y - 0.5 && this.cratePos.y > 2.2;
-    if (inXZ && inYBand) {
+    if (inXZ && inYBand && performance.now() >= this.roomEscReadyAt) {
       this.wonRoom1 = true;
       this.opts.showWinBanner?.("Salon I — law temporarily restored. Returning to lobby…");
       window.setTimeout(() => this.exitRoom(), 750);
